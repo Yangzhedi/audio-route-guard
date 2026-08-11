@@ -1,8 +1,6 @@
 #import <CoreAudio/CoreAudio.h>
 #import <Foundation/Foundation.h>
 
-static NSString *const ARGDefaultInputName = @"DJI Mic Mini-4E76F2";
-static NSString *const ARGDefaultOutputName = @"WH-1000XM2";
 static NSString *const ARGInputConfigKey = @"inputDeviceName";
 static NSString *const ARGOutputConfigKey = @"outputDeviceName";
 
@@ -144,7 +142,7 @@ static BOOL ARGSetDefaultDevice(
             attributes:nil
             error:nil];
         _configURL = [NSURL fileURLWithPath:[supportPath stringByAppendingPathComponent:@"config.plist"]];
-        _stateURL = [NSURL fileURLWithPath:[supportPath stringByAppendingPathComponent:@"last-non-dji-output"]];
+        _stateURL = [NSURL fileURLWithPath:[supportPath stringByAppendingPathComponent:@"last-safe-output"]];
         NSString *saved = [NSString stringWithContentsOfURL:_stateURL
                                                    encoding:NSUTF8StringEncoding
                                                       error:nil];
@@ -160,10 +158,10 @@ static BOOL ARGSetDefaultDevice(
     NSDictionary *config = [NSDictionary dictionaryWithContentsOfURL:self.configURL] ?: @{};
     NSString *input = [config[ARGInputConfigKey] isKindOfClass:NSString.class]
         ? config[ARGInputConfigKey]
-        : ARGDefaultInputName;
+        : @"";
     NSString *output = [config[ARGOutputConfigKey] isKindOfClass:NSString.class]
         ? config[ARGOutputConfigKey]
-        : ARGDefaultOutputName;
+        : @"";
     self.inputName = input ?: @"";
     self.preferredOutputName = output ?: @"";
 }
@@ -223,6 +221,10 @@ static BOOL ARGSetDefaultDevice(
     @autoreleasepool {
         [self reloadConfiguration];
         if (self.inputName.length == 0) return;
+        if (self.preferredOutputName.length > 0 &&
+            [self.preferredOutputName isEqualToString:self.inputName]) {
+            return;
+        }
 
         NSArray<ARGDevice *> *devices = ARGDevices();
         if (devices.count == 0) return;

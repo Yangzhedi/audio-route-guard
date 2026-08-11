@@ -4,8 +4,6 @@
 
 static NSString *const ARGGuardLabel = @"com.local.audio-route-guard";
 static NSString *const ARGMenuLabel = @"com.local.audio-route-guard-menu";
-static NSString *const ARGDefaultInputName = @"DJI Mic Mini-4E76F2";
-static NSString *const ARGDefaultOutputName = @"WH-1000XM2";
 static NSString *const ARGInputConfigKey = @"inputDeviceName";
 static NSString *const ARGOutputConfigKey = @"outputDeviceName";
 
@@ -36,7 +34,7 @@ static NSString *ARGConfigPath(void) {
 }
 
 static NSString *ARGStatePath(void) {
-    return [ARGSupportDirectory() stringByAppendingPathComponent:@"last-non-dji-output"];
+    return [ARGSupportDirectory() stringByAppendingPathComponent:@"last-safe-output"];
 }
 
 static NSString *ARGHelperPath(void) {
@@ -370,11 +368,21 @@ static NSArray<NSString *> *ARGNamesForDirection(
                              error:nil];
     if ([manager fileExistsAtPath:ARGConfigPath()]) return;
 
-    BOOL legacyInstallation = [manager fileExistsAtPath:ARGGuardPlistPath()] ||
-        [manager fileExistsAtPath:ARGStatePath()];
+    NSArray<ARGDevice *> *devices = ARGDevices();
+    NSString *currentInput = ARGCurrentDeviceName(
+        kAudioHardwarePropertyDefaultInputDevice,
+        devices
+    );
+    NSString *currentOutput = ARGCurrentDeviceName(
+        kAudioHardwarePropertyDefaultOutputDevice,
+        devices
+    );
+    if ([currentInput isEqualToString:@"不可用"]) currentInput = @"";
+    if ([currentOutput isEqualToString:@"不可用"]) currentOutput = @"";
+
     NSDictionary *config = @{
-        ARGInputConfigKey: legacyInstallation ? ARGDefaultInputName : @"",
-        ARGOutputConfigKey: legacyInstallation ? ARGDefaultOutputName : @""
+        ARGInputConfigKey: currentInput,
+        ARGOutputConfigKey: currentOutput
     };
     [config writeToFile:ARGConfigPath() atomically:YES];
 }

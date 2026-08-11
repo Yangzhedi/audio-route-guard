@@ -19,23 +19,25 @@
 
 1. 从 [Releases](../../releases/latest) 下载 DMG 或 ZIP。
 2. 将 `Audio Route Guard.app` 拖入 Applications。
-3. 第一次打开后，在菜单栏选择“首选麦克风”和“首选输出”。
+3. 第一次打开时，应用会读取 macOS 当前的默认输入和输出；之后可以在菜单栏修改“首选麦克风”和“首选输出”。
 
 当前公开构建使用本地签名，尚未经过 Apple Developer ID 公证。如果 macOS 阻止首次启动，可在 Finder 中右键 App，选择“打开”并确认。请只从本仓库的 Releases 下载。
 
 ## 使用
 
-- **首选麦克风**：需要固定作为声音输入的设备，例如 DJI Mic。
+- **首选麦克风**：需要固定作为声音输入的 USB、无线或其他麦克风。
 - **首选输出**：希望继续播放电脑声音的耳机或扬声器。
 - **立即纠正**：马上应用当前选择。
 - **暂停自动纠正**：保留菜单栏，但停止后台修改音频路由。
 
 如果首选输出暂时没有连接，工具会保留或回退到其他可用输出；设备重新连接后可再次点击“立即纠正”。操作提示会在数秒后自动消失。
 
+用户手动选择的设备会保存在本机配置中，后续启动会继续使用上次的选择，不会被系统当时的默认设备覆盖。
+
 ## 系统要求
 
 - macOS 13 或更高版本。
-- Release 提供 Universal 2 构建，兼容 Apple Silicon 和 Intel Mac。
+- 同一个安装包同时兼容 Apple Silicon Mac 和 Intel Mac，用户无需安装额外组件。
 
 ## 从源码构建
 
@@ -47,8 +49,8 @@
 
 生成文件位于 `dist/`：
 
-- Universal 2 DMG
-- Universal 2 ZIP
+- 同时兼容 Apple Silicon 与 Intel Mac 的 DMG
+- 同时兼容 Apple Silicon 与 Intel Mac 的 ZIP
 - SHA-256 校验文件
 
 默认使用 ad-hoc 本地签名。拥有 Apple Developer ID 时，可以传入签名身份：
