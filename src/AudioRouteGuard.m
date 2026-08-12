@@ -217,6 +217,12 @@ static BOOL ARGSetDefaultDevice(
     return [self deviceNamed:name input:NO output:YES devices:devices];
 }
 
+- (BOOL)isSafeOutput:(ARGDevice *)device inputSideOutput:(ARGDevice *)inputSideOutput {
+    return device != nil && device.hasOutput &&
+        ![device.name isEqualToString:self.inputName] &&
+        (inputSideOutput == nil || device.deviceID != inputSideOutput.deviceID);
+}
+
 - (void)reconcile {
     @autoreleasepool {
         [self reloadConfiguration];
@@ -228,6 +234,17 @@ static BOOL ARGSetDefaultDevice(
 
         NSArray<ARGDevice *> *devices = ARGDevices();
         if (devices.count == 0) return;
+
+        AudioDeviceID outputID = ARGDefaultDevice(kAudioHardwarePropertyDefaultOutputDevice);
+        AudioDeviceID systemOutputID = ARGDefaultDevice(kAudioHardwarePropertyDefaultSystemOutputDevice);
+        ARGDevice *currentOutput = [self deviceWithID:outputID devices:devices];
+
+        // Observe the active output even while the protected microphone is disconnected.
+        // This captures the headphones the user connected before turning on the microphone.
+        if (currentOutput != nil && currentOutput.hasOutput &&
+            ![currentOutput.name isEqualToString:self.inputName]) {
+            [self rememberOutput:currentOutput.name];
+        }
 
         ARGDevice *protectedInput = [self deviceNamed:self.inputName
                                                 input:YES
@@ -246,15 +263,6 @@ static BOOL ARGSetDefaultDevice(
                                                devices:devices];
         if (inputSideOutput == nil) return;
 
-        AudioDeviceID outputID = ARGDefaultDevice(kAudioHardwarePropertyDefaultOutputDevice);
-        AudioDeviceID systemOutputID = ARGDefaultDevice(kAudioHardwarePropertyDefaultSystemOutputDevice);
-        ARGDevice *currentOutput = [self deviceWithID:outputID devices:devices];
-
-        if (currentOutput != nil && currentOutput.hasOutput &&
-            currentOutput.deviceID != inputSideOutput.deviceID) {
-            [self rememberOutput:currentOutput.name];
-        }
-
         BOOL outputWasStolen = outputID == inputSideOutput.deviceID;
         BOOL systemOutputWasStolen = systemOutputID == inputSideOutput.deviceID;
         if (!outputWasStolen && !systemOutputWasStolen) return;
@@ -265,10 +273,18 @@ static BOOL ARGSetDefaultDevice(
             target = currentOutput;
         }
         if (target == nil) {
+            // The most recently active non-microphone output is the primary recovery
+            // target. The configured output is only a fallback when that device is gone.
+            target = [self safeOutputNamed:self.lastSavedOutput devices:devices];
+        }
+        if (target == nil) {
             target = [self safeOutputNamed:self.preferredOutputName devices:devices];
         }
         if (target == nil) {
-            target = [self safeOutputNamed:self.lastSavedOutput devices:devices];
+            ARGDevice *currentSystemOutput = [self deviceWithID:systemOutputID devices:devices];
+            if ([self isSafeOutput:currentSystemOutput inputSideOutput:inputSideOutput]) {
+                target = currentSystemOutput;
+            }
         }
         if (target == nil) {
             for (ARGDevice *device in devices) {

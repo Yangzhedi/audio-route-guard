@@ -231,7 +231,9 @@ static NSArray<NSString *> *ARGNamesForDirection(
 @property(nonatomic, copy) NSString *configuredOutputName;
 - (NSDictionary<NSString *, id> *)snapshot;
 - (BOOL)setGuardEnabledSynchronously:(BOOL)enabled;
+- (void)applySelectionNowPreferringConfiguredOutput:(BOOL)preferConfiguredOutput;
 - (NSString *)correctRouteNow;
+- (NSString *)correctRouteNowPreferringConfiguredOutput:(BOOL)preferConfiguredOutput;
 @end
 
 @implementation AudioRouteGuardMenuDelegate
@@ -518,9 +520,9 @@ static NSArray<NSString *> *ARGNamesForDirection(
 - (void)rebuildChoiceMenusWithInputs:(NSArray<NSString *> *)inputs
                               outputs:(NSArray<NSString *> *)outputs {
     NSString *inputSummary = self.configuredInputName.length > 0 ? self.configuredInputName : @"未选择";
-    NSString *outputSummary = self.configuredOutputName.length > 0 ? self.configuredOutputName : @"跟随当前输出";
+    NSString *outputSummary = self.configuredOutputName.length > 0 ? self.configuredOutputName : @"自动选择";
     self.inputChoiceItem.title = [NSString stringWithFormat:@"首选麦克风：%@", inputSummary];
-    self.outputChoiceItem.title = [NSString stringWithFormat:@"首选输出：%@", outputSummary];
+    self.outputChoiceItem.title = [NSString stringWithFormat:@"备用输出：%@", outputSummary];
 
     [self.inputChoiceMenu removeAllItems];
     NSMenuItem *noInput = [[NSMenuItem alloc] initWithTitle:@"不指定（停止路由纠正）"
@@ -549,7 +551,7 @@ static NSArray<NSString *> *ARGNamesForDirection(
     }
 
     [self.outputChoiceMenu removeAllItems];
-    NSMenuItem *followOutput = [[NSMenuItem alloc] initWithTitle:@"跟随纠正前的输出"
+    NSMenuItem *followOutput = [[NSMenuItem alloc] initWithTitle:@"保留麦克风接入前的输出（推荐）"
                                                           action:@selector(selectOutputDevice:)
                                                    keyEquivalent:@""];
     followOutput.target = self;
@@ -621,15 +623,19 @@ static NSArray<NSString *> *ARGNamesForDirection(
     }
     self.configuredOutputName = name;
     [self showMessage:name.length > 0
-        ? [NSString stringWithFormat:@"已选择输出：%@", name]
-        : @"输出将跟随纠正前的设备"];
-    [self applySelectionNow];
+        ? [NSString stringWithFormat:@"已选择备用输出：%@", name]
+        : @"将保留麦克风接入前的输出"];
+    [self applySelectionNowPreferringConfiguredOutput:name.length > 0];
 }
 
 - (void)applySelectionNow {
+    [self applySelectionNowPreferringConfiguredOutput:NO];
+}
+
+- (void)applySelectionNowPreferringConfiguredOutput:(BOOL)preferConfiguredOutput {
     dispatch_async(self.workQueue, ^{
         [NSThread sleepForTimeInterval:0.15];
-        NSString *message = [self correctRouteNow];
+        NSString *message = [self correctRouteNowPreferringConfiguredOutput:preferConfiguredOutput];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self showMessage:message];
             self.refreshInFlight = NO;
@@ -672,6 +678,10 @@ static NSArray<NSString *> *ARGNamesForDirection(
 }
 
 - (NSString *)correctRouteNow {
+    return [self correctRouteNowPreferringConfiguredOutput:NO];
+}
+
+- (NSString *)correctRouteNowPreferringConfiguredOutput:(BOOL)preferConfiguredOutput {
     NSDictionary *config = ARGReadConfiguration();
     NSString *inputName = [config[ARGInputConfigKey] isKindOfClass:NSString.class]
         ? config[ARGInputConfigKey]
@@ -700,8 +710,11 @@ static NSArray<NSString *> *ARGNamesForDirection(
     ARGDevice *targetOutput = nil;
     BOOL preferredOutputMissing = NO;
     if (outputName.length > 0) {
+        preferredOutputMissing = ARGDeviceNamed(outputName, NO, YES, devices) == nil;
+    }
+
+    if (preferConfiguredOutput && outputName.length > 0) {
         targetOutput = ARGDeviceNamed(outputName, NO, YES, devices);
-        preferredOutputMissing = targetOutput == nil;
     }
 
     if (targetOutput == nil && currentOutput != nil && currentOutput.hasOutput &&
@@ -716,6 +729,9 @@ static NSArray<NSString *> *ARGNamesForDirection(
         if (![remembered isEqualToString:inputName]) {
             targetOutput = ARGDeviceNamed(remembered, NO, YES, devices);
         }
+    }
+    if (targetOutput == nil && outputName.length > 0) {
+        targetOutput = ARGDeviceNamed(outputName, NO, YES, devices);
     }
     if (targetOutput == nil) {
         for (ARGDevice *device in devices) {
@@ -750,7 +766,7 @@ static NSArray<NSString *> *ARGNamesForDirection(
     if (!routeCorrect) return @"纠正未完成，请检查设备连接";
 
     if (preferredOutputMissing) {
-        return [NSString stringWithFormat:@"路由正常：%@ 输入，%@ 输出（首选输出未连接）",
+        return [NSString stringWithFormat:@"路由正常：%@ 输入，%@ 输出（备用输出未连接）",
                                           inputName, verifiedOutput];
     }
     return [NSString stringWithFormat:@"路由正常：%@ 输入，%@ 输出", inputName, verifiedOutput];
@@ -807,8 +823,8 @@ int main(int argc, const char *argv[]) {
                     : @"未选择";
                 NSString *configuredOutput = [snapshot[@"configuredOutput"] length] > 0
                     ? snapshot[@"configuredOutput"]
-                    : @"跟随当前输出";
-                printf("状态：%s\n输入：%s\n输出：%s\n首选麦克风：%s\n首选输出：%s\n",
+                    : @"自动选择";
+                printf("状态：%s\n输入：%s\n输出：%s\n首选麦克风：%s\n备用输出：%s\n",
                        [snapshot[@"disabled"] boolValue] ? "已暂停" :
                            ([snapshot[@"loaded"] boolValue] ? "已启用" : "未运行"),
                        [snapshot[@"input"] UTF8String],
